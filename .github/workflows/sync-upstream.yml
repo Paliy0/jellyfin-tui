@@ -1,4 +1,6 @@
 name: Sync upstream
+# Mirrors upstream into main and rebases feat/music-discovery onto it.
+# Scheduled workflows only run from the default branch (feat/music-discovery).
 
 on:
   schedule:
