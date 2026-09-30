@@ -897,6 +897,31 @@ impl Client {
         Ok(tracks)
     }
 
+    /// Server-side album search, so plugins (e.g. Music Discovery) can inject results
+    pub async fn search_albums(&self, search_term: &str) -> Result<Vec<Album>, reqwest::Error> {
+        let url = format!("{}/Users/{}/Items", self.base_url, self.user_id);
+        let req = self
+            .http_client
+            .get(&url)
+            .header(self.authorization_header.0.as_str(), self.authorization_header.1.as_str())
+            .header("Content-Type", "application/json")
+            .query(&[
+                ("searchTerm", search_term),
+                ("Recursive", "true"),
+                ("IncludeItemTypes", "MusicAlbum"),
+                ("Fields", "DateCreated, ParentId, ProductionYear, PremiereDate, Genres"),
+                ("Limit", "50"),
+            ]);
+        let albums: Albums = match self.get_json_with_retry(req).await {
+            Ok(a) => a,
+            Err(e) => {
+                log::error!("Search albums failed for '{}': {}", search_term, e);
+                return Ok(vec![]);
+            }
+        };
+        Ok(albums.items)
+    }
+
     /// This for the search functionality, it will poll songs based on the search term
     ///
     pub async fn search_tracks(

@@ -3576,6 +3576,23 @@ impl App {
                     None => return,
                 };
 
+                // not in the library (e.g. a Music Discovery stub): list its tracks in search
+                if !self.original_albums.iter().any(|a| a.id == album.id) {
+                    if let Some(client) = self.client.as_ref() {
+                        let tracks = client.album_tracks(&album.id).await.unwrap_or_default();
+                        self.search_track_total = tracks.len() as u64;
+                        self.search_track_page = 0;
+                        self.search_result_tracks = tracks;
+                        self.state.selected_search_track.select(Some(0));
+                        self.state.search_track_scroll_state = self
+                            .state
+                            .search_track_scroll_state
+                            .content_length(self.search_result_tracks.len());
+                        self.state.search_section = SearchSection::Tracks;
+                    }
+                    return;
+                }
+
                 // in the Music tab, select this artist
                 self.state.active_tab = ActiveTab::Library;
                 self.state.active_section = ActiveSection::List;
@@ -3648,15 +3665,19 @@ impl App {
                     None => return,
                 };
 
+                // not in the library (e.g. a Music Discovery stub): play it from search
+                if !self.original_albums.iter().any(|a| a.id == track.album_id) {
+                    let skip = self.state.selected_search_track.selected().unwrap_or(0);
+                    self.initiate_main_queue(&self.search_result_tracks.clone(), skip).await;
+                    return;
+                }
+
                 // in the Music tab, select this artist
                 self.state.active_tab = ActiveTab::Library;
                 self.state.active_section = ActiveSection::List;
 
                 let track_id = track.id.clone();
                 let album_artists = track.album_artists.clone();
-                if album_artists.is_empty() {
-                    return;
-                }
                 let mut artist_id = String::from("");
                 for artist in album_artists.clone() {
                     if self.original_artists.iter().any(|a| a.id == artist.id) {
@@ -3695,9 +3716,13 @@ impl App {
                             break;
                         }
                     }
-                    if artist_id.is_empty() {
-                        return;
-                    }
+                }
+                if artist_id.is_empty() {
+                    // not in the library (e.g. a Music Discovery stub): play it from search
+                    self.state.active_tab = ActiveTab::Search;
+                    let skip = self.state.selected_search_track.selected().unwrap_or(0);
+                    self.initiate_main_queue(&self.search_result_tracks.clone(), skip).await;
+                    return;
                 }
                 self.state.artists_search_term = String::from("");
 
@@ -3740,6 +3765,13 @@ impl App {
             .collect::<Vec<Album>>();
         self.search_result_albums = albums;
         self.search_result_albums.sort_by(|a: &Album, b: &Album| sort::compare(&a.name, &b.name));
+        if let Some(client) = &self.client {
+            for album in client.search_albums(&self.search_term).await.unwrap_or_default() {
+                if !self.search_result_albums.iter().any(|a| a.id == album.id) {
+                    self.search_result_albums.push(album);
+                }
+            }
+        }
 
         self.state.selected_search_album.select(Some(0));
         self.state.search_album_scroll_state =
