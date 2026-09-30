@@ -1,0 +1,26 @@
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/music-discovery
+          fetch-depth: 0
+          # needs `workflow` scope: upstream commits touch .github/workflows
+          token: ${{ secrets.SYNC_TOKEN }}
+      - name: Mirror main and rebase feature branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/dhonus/jellyfin-tui.git
+          git fetch upstream main
+          git rebase upstream/main
+          git push origin upstream/main:refs/heads/main
+          git push --force origin HEAD:feat/music-discovery
